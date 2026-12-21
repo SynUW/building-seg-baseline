@@ -144,6 +144,7 @@ def main():
     a = ap.parse_args()
     root = Path(a.root)
     PREPARERS[a.dataset](root / "raw", root / "tiles", a.tile, a.workers)
+    (root / "tiles" / a.dataset / ".done").touch()  # completion marker read by scripts/queue.sh
 
 
 if __name__ == "__main__":

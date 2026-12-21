@@ -24,6 +24,9 @@ python -m bseg.prepare --root data --dataset mass
 bash scripts/run.sh mass unet_r34 0              # train, evaluate and plot on GPU 0
 # or everything, one job after another:
 bash scripts/pipeline.sh 0 mass whu inria
+# or split jobs across GPUs, one queue per GPU:
+bash scripts/queue.sh 0 whu:unet inria:unet &
+bash scripts/queue.sh 1 whu:unet_r34 inria:unet_r34 &
 ```
 
 Results go to `runs/<dataset>_<arch>/`: `best.pt` / `last.pt`, `log.jsonl`, `eval_test_*.json`, `scene_iou_test.json` and figures. Add `--tta` to `bseg.evaluate` for 8-fold flip/rotation test-time augmentation.
@@ -56,6 +59,6 @@ bseg/metrics.py      IoU / F1 / precision / recall / OA
 bseg/train.py        training
 bseg/evaluate.py     test metrics (per city for Inria) and error-map tiles
 bseg/plot_scenes.py  stitched full-scene figures
-scripts/             download, single run, full pipeline
+scripts/             download, single run, per-GPU job queue, full pipeline
 tests/               unit tests (python -m pytest -q tests)
 ```

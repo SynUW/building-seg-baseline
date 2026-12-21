@@ -55,3 +55,28 @@ def test_window_sums_match_direct_sums():
         for j in range(s.shape[1]):
             y, x = Y[i, j], X[i, j]
             assert s[i, j] == a[y:y + 8, x:x + 8].sum()
+
+
+def _receptive_radius(model, size=129):
+    """Half-width of the input region that influences the centre output pixel."""
+    model.eval()
+    x = torch.randn(1, 3, size, size, requires_grad=True)  # zeros would sit at ReLU kinks
+    model(x)[0, 0, size // 2, size // 2].backward()
+    cols = (x.grad.abs().sum((0, 1, 2)) > 0).nonzero()
+    return int(size // 2 - cols.min())
+
+
+def test_no_downsampling_variants():
+    from bseg.models import build_model
+    for arch in ("unet_nods", "unet_flat"):
+        m = build_model(arch)
+        assert m(torch.zeros(1, 3, 40, 40)).shape == (1, 1, 40, 40)
+    # 18 3x3 convs at full resolution: radius 18, i.e. a 37 px field of view
+    assert _receptive_radius(build_model("unet_flat")) == 18
+    assert _receptive_radius(build_model("unet_nods"), 257) > 64
+
+
+def test_unet_state_dict_keys_unchanged():
+    # checkpoints of the original unet must still load
+    keys = set(UNet().state_dict())
+    assert {"downs.0.0.weight", "ups.0.weight", "dec.3.3.weight", "head.weight"} <= keys

@@ -33,7 +33,11 @@ Results go to `runs/<dataset>_<arch>/`: `best.pt` / `last.pt`, `log.jsonl`, `eva
 
 ## Method
 
-- **Models**: `unet_r34`, a U-Net with an ImageNet ResNet-34 encoder ([smp](https://github.com/qubvel-org/segmentation_models.pytorch)), and `unet`, the original U-Net (Ronneberger et al., 2015) with BatchNorm, trained from scratch.
+- **Models**
+  - `unet_r34`: U-Net with an ImageNet ResNet-34 encoder ([smp](https://github.com/qubvel-org/segmentation_models.pytorch)), 24.4 M parameters.
+  - `unet`: the original U-Net (Ronneberger et al., 2015) with BatchNorm, trained from scratch, 31.0 M.
+  - `unet_nods`: the same topology without downsampling. All levels run at full resolution with 64 channels, and level *i* uses dilation 2^*i*, so the receptive field matches `unet`'s at about the same compute, 0.8 M.
+  - `unet_flat`: no downsampling and no dilation, a 37 px receptive field, 0.8 M.
 - **Training**: BCE + Dice loss, AdamW (lr 3e-4, wd 1e-4), one-cycle cosine schedule, batch 16, bf16, random flips and 90° rotations. 150 / 50 / 40 epochs for mass / whu / inria. The checkpoint with the best validation IoU is used for testing.
 - **Evaluation**: IoU, F1, precision, recall and overall accuracy of the building class, computed from confusion counts pooled over all test pixels, threshold 0.5. Large scenes are cut into non-overlapping tiles. Edge padding is ignored, so pooled tile metrics equal full-scene metrics.
 
@@ -43,8 +47,11 @@ Results go to `runs/<dataset>_<arch>/`: `best.pt` / `last.pt`, `log.jsonl`, `eva
 |---|---|---|---|---|---|
 | Massachusetts | U-Net (ResNet-34) | 72.09 | 83.78 | 83.97 | 83.60 |
 | Massachusetts | U-Net | 73.30 | 84.60 | 84.83 | 84.36 |
+| Massachusetts | U-Net, no downsampling (dilated) | running | | | |
+| Massachusetts | U-Net, no downsampling, no dilation | running | | | |
 | WHU aerial | U-Net (ResNet-34) | running | | | |
 | WHU aerial | U-Net | running | | | |
+| WHU aerial | U-Net, no downsampling (dilated) | running | | | |
 | Inria | U-Net (ResNet-34) | running | | | |
 | Inria | U-Net | running | | | |
 

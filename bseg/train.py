@@ -16,7 +16,7 @@ from torch.utils.data import DataLoader
 
 from bseg.data import TileDataset, worker_init
 from bseg.engine import bce_dice_loss, evaluate
-from bseg.models import build_model
+from bseg.models import ARCHS, build_model
 
 # Epoch budgets give each dataset roughly 12k-40k iterations at batch 16.
 DEFAULT_EPOCHS = {"whu": 50, "mass": 150, "inria": 40}
@@ -27,7 +27,7 @@ def parse():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True, help="data root containing tiles/")
     ap.add_argument("--dataset", required=True, choices=list(DEFAULT_EPOCHS))
-    ap.add_argument("--arch", default="unet_r34", choices=["unet", "unet_r34"])
+    ap.add_argument("--arch", default="unet_r34", choices=ARCHS)
     ap.add_argument("--out", required=True)
     ap.add_argument("--tag", default="")
     ap.add_argument("--epochs", type=int)

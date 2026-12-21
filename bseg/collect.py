@@ -7,7 +7,8 @@ import json
 from pathlib import Path
 
 DATASETS = {"mass": "Massachusetts", "whu": "WHU aerial", "inria": "Inria"}
-ARCHS = {"unet_r34": "U-Net (ResNet-34)", "unet": "U-Net"}
+ARCHS = {"unet_r34": "U-Net (ResNet-34)", "unet": "U-Net", "unet_nods": "U-Net, no downsampling (dilated)",
+         "unet_flat": "U-Net, no downsampling, no dilation"}
 
 
 def main():

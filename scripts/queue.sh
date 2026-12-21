@@ -16,7 +16,7 @@ ensure_tiles() {
     if mkdir "$lock" 2>/dev/null; then
       [ -d "$DATA/raw/$ds" ] || bash scripts/download.sh "$DATA" "$ds"
       NUMPY_MADVISE_HUGEPAGE=0 CUDA_VISIBLE_DEVICES="" $LOW python -m bseg.prepare --root "$DATA" --dataset "$ds" \
-        || { rmdir "$lock"; exit 1; }
+        || { rmdir "$lock"; return 1; }
       rmdir "$lock"
     else
       sleep 60  # another queue is preparing this dataset
@@ -27,9 +27,10 @@ ensure_tiles() {
 for JOB in "$@"; do
   DS=${JOB%%:*}; ARCH=${JOB##*:}
   [ -f "$RUNS/${DS}_${ARCH}/eval_test_last.json" ] && { echo "skip $JOB (done)"; continue; }
-  ensure_tiles "$DS"
+  ensure_tiles "$DS" || { echo "skip $JOB (tile preparation failed)"; continue; }
   echo "--- GPU$GPU $DS $ARCH $(date)"
-  bash scripts/run.sh "$DS" "$ARCH" "$GPU" > "$LOGS/${DS}_${ARCH}.log" 2>&1
-  grep -E "^(mass|whu|inria) test" "$LOGS/${DS}_${ARCH}.log"
+  bash scripts/run.sh "$DS" "$ARCH" "$GPU" > "$LOGS/${DS}_${ARCH}.log" 2>&1 \
+    || echo "FAILED $JOB, see $LOGS/${DS}_${ARCH}.log"
+  grep -E "^(mass|whu|inria) test" "$LOGS/${DS}_${ARCH}.log" || true
 done
 echo "=== GPU$GPU queue done $(date)"

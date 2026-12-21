@@ -122,7 +122,10 @@ def prepare_mass(raw, out, size, workers):
 def prepare_inria(raw, out, size, workers):
     src = raw / "inria" / "extracted"
     extract(raw / "inria" / "aerialimagelabeling.7z.001", src)
-    img_dir = next(src.rglob("train/images"))
+    for z in src.glob("*.zip"):  # the 7z volumes wrap a single zip (NEW2-AerialImageDataset.zip)
+        extract(z, src / z.stem)
+        z.unlink()  # recoverable from the 7z volumes
+    img_dir = next(d for d in src.rglob("images") if d.parent.name == "train")
     pairs = match_by_stem(img_dir, img_dir.parent / "gt")
     splits = {"train": [], "val": [], "test": []}
     for p in pairs:

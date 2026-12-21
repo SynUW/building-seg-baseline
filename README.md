@@ -48,20 +48,25 @@ Results go to `runs/<dataset>_<arch>/`: `best.pt` / `last.pt`, `log.jsonl`, `eva
 | Massachusetts | U-Net (ResNet-34) | 72.09 | 83.78 | 83.97 | 83.60 |
 | Massachusetts | U-Net | **73.30** | **84.60** | **84.83** | 84.36 |
 | Massachusetts | U-Net, no downsampling (dilated) | 72.43 | 84.01 | 83.14 | **84.90** |
-| Massachusetts | U-Net, no downsampling, no dilation | running | | | |
+| Massachusetts | U-Net, no downsampling, no dilation | 69.80 | 82.21 | 81.98 | 82.45 |
 | WHU aerial | U-Net (ResNet-34) | 89.18 | 94.28 | 94.39 | 94.18 |
 | WHU aerial | U-Net | **89.74** | **94.59** | **94.81** | **94.38** |
-| WHU aerial | U-Net, no downsampling (dilated) | queued | | | |
-| Inria | U-Net (ResNet-34) | 78.20 | 87.77 | 87.89 | 87.64 |
-| Inria | U-Net | running | | | |
+| WHU aerial | U-Net, no downsampling (dilated) | 88.57 | 93.94 | 93.68 | 94.20 |
+| WHU aerial | U-Net, no downsampling, no dilation | running | | | |
+| Inria | U-Net (ResNet-34) | **78.20** | **87.77** | **87.89** | 87.64 |
+| Inria | U-Net | 77.87 | 87.56 | 87.26 | **87.85** |
+| Inria | U-Net, no downsampling (dilated) | queued | | | |
+| Inria | U-Net, no downsampling, no dilation | queued | | | |
 
 Inria per city (IoU, %):
 
 | Model | Austin | Chicago | Kitsap | Tyrol-w | Vienna |
 |---|---|---|---|---|---|
 | U-Net (ResNet-34) | 80.72 | 71.82 | 69.34 | 80.05 | 82.50 |
+| U-Net | 81.14 | 71.29 | 69.14 | 80.08 | 81.94 |
 
-The from-scratch U-Net beats the ImageNet ResNet-34 U-Net on both Massachusetts and WHU. Removing all downsampling but keeping the receptive field via dilation (`unet_nods`, 0.8 M parameters, about 40x fewer than `unet`) loses only 0.9 IoU on Massachusetts.
+- **Pretraining**: the from-scratch U-Net beats the ImageNet ResNet-34 U-Net on Massachusetts (+1.2 IoU) and WHU (+0.6); on Inria, the largest training set, the two are within 0.4.
+- **Downsampling**: removing all pooling but keeping the receptive field through dilation (`unet_nods`, 0.8 M parameters, about 40x fewer than `unet`) costs 0.9 IoU on Massachusetts and 1.2 on WHU. Removing the dilation as well (`unet_flat`, 37 px receptive field) costs 3.5 on Massachusetts: the large receptive field matters more than the resolution changes.
 
 ## Correct and wrong regions
 

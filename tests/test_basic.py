@@ -45,3 +45,13 @@ def test_tta_equivariant_model():
     model = torch.nn.Conv2d(3, 1, 1)  # pointwise, so TTA equals plain prediction
     x = torch.randn(2, 3, 8, 8)
     assert torch.allclose(predict_probs(model, x, tta=True), predict_probs(model, x), atol=1e-6)
+
+
+def test_window_sums_match_direct_sums():
+    from bseg.plot_scenes import window_sums
+    a = np.random.randint(0, 2, (37, 41))
+    s, Y, X = window_sums(a, 8, 4)
+    for i in range(s.shape[0]):
+        for j in range(s.shape[1]):
+            y, x = Y[i, j], X[i, j]
+            assert s[i, j] == a[y:y + 8, x:x + 8].sum()

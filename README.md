@@ -42,11 +42,18 @@ Results go to `runs/<dataset>_<arch>/`: `best.pt` / `last.pt`, `log.jsonl`, `eva
 | Dataset | Model | IoU | F1 | Precision | Recall |
 |---|---|---|---|---|---|
 | Massachusetts | U-Net (ResNet-34) | 72.09 | 83.78 | 83.97 | 83.60 |
-| Massachusetts | U-Net | running | | | |
+| Massachusetts | U-Net | 73.30 | 84.60 | 84.83 | 84.36 |
 | WHU aerial | U-Net (ResNet-34) | running | | | |
 | WHU aerial | U-Net | running | | | |
 | Inria | U-Net (ResNet-34) | running | | | |
 | Inria | U-Net | running | | | |
+
+## Correct and wrong regions
+
+`bseg.plot_scenes` scores every window of every test scene and zooms into the top windows (two per case, from different scenes): the highest local IoU among windows with at least 15% building, the most false-positive pixels, and the most false-negative pixels. The yellow box marks the window in its scene.
+
+![Massachusetts correct and wrong regions](docs/mass_cases.jpg)
+*Massachusetts test set, U-Net (ResNet-34), 256 x 256 px (256 m) windows. Large flat roofs are near perfect. Errors concentrate in the dense downtown, where tall buildings cast long shadows and lean away from their footprints, and on a dark-roofed pier warehouse.*
 
 ## Layout
 

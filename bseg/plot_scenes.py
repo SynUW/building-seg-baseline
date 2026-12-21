@@ -5,6 +5,12 @@ python -m bseg.plot_scenes --data <data root> --run <run dir> [--split test] [--
 Scenes are ranked by IoU and the best, median and worst are shown, so the figure is
 representative of the split rather than hand-picked. Also writes a zoom figure with
 crops from the same scenes, and scene_iou_<split>.json with the IoU of every scene.
+
+fig_cases_<split>.png zooms into typical correct and wrong regions. Every window of every scene
+is scored and the top windows (from different scenes) are shown for three cases:
+    correct          highest local IoU among windows with at least 15% building pixels
+    false positives  most predicted building pixels outside the reference
+    false negatives  most reference building pixels the model missed
 """
 import argparse
 import json
@@ -16,6 +22,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.patches import Rectangle
 import torch
 from torch.utils.data import DataLoader
 
@@ -41,6 +48,70 @@ def stitch(tiles):
     return out
 
 
+# case window side in pixels, about 250 m at 1 m GSD and 115 m at 0.3 m GSD
+CASE_WIN = {"mass": 256, "whu": 384, "inria": 384}
+
+
+def window_sums(a, win, stride):
+    """Sum of a over every win x win window on a stride grid (integral image)."""
+    c = np.pad(a.astype(np.int64).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    ys = np.arange(0, a.shape[0] - win + 1, stride)
+    xs = np.arange(0, a.shape[1] - win + 1, stride)
+    Y, X = np.meshgrid(ys, xs, indexing="ij")
+    return c[Y + win, X + win] - c[Y, X + win] - c[Y + win, X] + c[Y, X], Y, X
+
+
+def find_cases(scenes, win, per_case):
+    cands = []
+    for s, d in scenes.items():
+        mk, pr = d["mask"], d["pred"]
+        w = min(win, *mk.shape)
+        maps = {"tp": (pr == 1) & (mk == 1), "fp": (pr == 1) & (mk == 0),
+                "fn": (pr == 0) & (mk == 1), "valid": mk != IGNORE}
+        sums = {}
+        for k, m in maps.items():
+            sums[k], Y, X = window_sums(m, w, max(1, w // 2))
+        full = sums["valid"] == w * w
+        for i, j in zip(*np.nonzero(full)):
+            tp, fp, fn = (int(sums[k][i, j]) for k in ("tp", "fp", "fn"))
+            cands.append(dict(scene=s, y=int(Y[i, j]), x=int(X[i, j]), w=w, tp=tp, fp=fp, fn=fn,
+                              gt=tp + fn, iou=tp / max(1, tp + fp + fn)))
+    rules = [("Correct", lambda c: c["iou"], lambda c: c["gt"] >= 0.15 * c["w"] ** 2),
+             ("False positives", lambda c: c["fp"], lambda c: True),
+             ("False negatives", lambda c: c["fn"], lambda c: True)]
+    picks = []
+    for name, score, ok in rules:
+        used = set()
+        for c in sorted(filter(ok, cands), key=score, reverse=True):
+            if c["scene"] not in used:
+                used.add(c["scene"]); picks.append((name, c))
+            if len(used) == per_case:
+                break
+    return picks
+
+
+def case_figure(scenes, picks, title, out):
+    cols = ["Location in scene", "Image", "Ground truth", "Error map"]
+    fig, axes = plt.subplots(len(picks), 4, figsize=(15, 3.9 * len(picks)), squeeze=False)
+    for r, (name, c) in enumerate(picks):
+        d = scenes[c["scene"]]
+        sl = (slice(c["y"], c["y"] + c["w"]), slice(c["x"], c["x"] + c["w"]))
+        panels = [d["img"], d["img"][sl], d["mask"][sl] == 1, error_map(d["mask"][sl], d["pred"][sl])]
+        for k, pnl in enumerate(panels):
+            ax = axes[r, k]
+            ax.imshow(pnl, cmap="gray" if pnl.ndim == 2 else None, interpolation="nearest")
+            ax.set_xticks([]); ax.set_yticks([])
+            if r == 0:
+                ax.set_title(cols[k], fontsize=13)
+        axes[r, 0].add_patch(Rectangle((c["x"], c["y"]), c["w"], c["w"], fill=False, ec="yellow", lw=2))
+        n = c["w"] ** 2
+        axes[r, 0].set_ylabel(f"{name}\n{c['scene']}\nlocal IoU {c['iou']*100:.0f}, "
+                              f"FP {c['fp']/n*100:.1f}%, FN {c['fn']/n*100:.1f}%", fontsize=11)
+    fig.suptitle(title + "    error map: white TP, red FP, blue FN", fontsize=13)
+    fig.tight_layout(rect=(0, 0, 1, 1 - 0.45 / fig.get_figheight()))
+    fig.savefig(out, dpi=110); plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
@@ -48,6 +119,8 @@ def main():
     ap.add_argument("--split", default="test")
     ap.add_argument("--ckpt", default="best.pt")
     ap.add_argument("--zoom", type=int, default=400, help="zoom crop size in pixels")
+    ap.add_argument("--case-win", type=int, help="case window size in pixels (default per dataset)")
+    ap.add_argument("--per-case", type=int, default=2, help="examples per case")
     a = ap.parse_args()
     torch.set_num_threads(4)
 
@@ -104,7 +177,7 @@ def main():
         axes[r, 0].set_ylabel(f"{s}\n{tag} of {len(order)} scenes\nIoU {m['iou']*100:.1f}  F1 {m['f1']*100:.1f}",
                               fontsize=11)
     fig.suptitle(title + "    error map: white TP, red FP, blue FN", fontsize=13)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0, 1, 1 - 0.45 / fig.get_figheight()))
     out1 = run / f"fig_scenes_{a.split}.png"
     fig.savefig(out1, dpi=110); plt.close(fig)
 
@@ -129,13 +202,19 @@ def main():
                 ax.set_title(["Image", "Ground truth", "Error map"][c], fontsize=13)
         axes[r, 0].set_ylabel(f"{s} ({tag})\ncrop y={by} x={bx}, {z}x{z} px", fontsize=11)
     fig.suptitle(title + f"    zoomed {z}x{z} crops", fontsize=13)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0, 1, 1 - 0.45 / fig.get_figheight()))
     out2 = run / f"fig_zoom_{a.split}.png"
     fig.savefig(out2, dpi=110); plt.close(fig)
 
-    for s in order:
+    win = a.case_win or CASE_WIN.get(cfg["dataset"], 384)
+    cases = find_cases(scenes, win, a.per_case)
+    out3 = run / f"fig_cases_{a.split}.png"
+    case_figure(scenes, cases, title + f"    {win}x{win} px windows", out3)
+
+    shown = order if len(order) <= 12 else order[:5] + order[-5:]
+    for s in shown:
         print(f"{s:20s} IoU {scenes[s]['m']['iou']*100:5.1f}  F1 {scenes[s]['m']['f1']*100:5.1f}")
-    print(f"saved {out1}\nsaved {out2}")
+    print(f"saved {out1}\nsaved {out2}\nsaved {out3}")
 
 
 if __name__ == "__main__":

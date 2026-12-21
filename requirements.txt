@@ -1,0 +1,8 @@
+torch>=2.1
+segmentation-models-pytorch>=0.3
+numpy
+opencv-python
+matplotlib
+rasterio      # optional, fallback TIFF reader
+tifffile      # optional, fallback TIFF reader
+pytest

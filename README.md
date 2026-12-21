@@ -1,0 +1,61 @@
+# Building segmentation baseline
+
+U-Net baselines for building extraction from aerial imagery, with one pipeline for three public benchmarks: data download and tiling, training, and pixel-level evaluation.
+
+![Massachusetts test scenes](docs/mass_test_scenes.jpg)
+*Massachusetts test set, U-Net (ResNet-34). Best, median and worst of the 10 test scenes. Error map: white TP, red FP, blue FN.*
+
+## Datasets
+
+| Key | Dataset | GSD | Split | Tiles 512² (train / val / test) |
+|---|---|---|---|---|
+| `mass` | [Massachusetts Buildings](https://www.cs.toronto.edu/~vmnih/data/) (Mnih, 2013) | 1.0 m | official 137 / 4 / 10 scenes | 1233 / 36 / 90 |
+| `whu` | [WHU Building, aerial](http://gpcv.whu.edu.cn/data/building_dataset.html) (Ji et al., 2019) | 0.3 m | official | 4736 / 1036 / 2416 |
+| `inria` | [Inria Aerial Image Labeling](https://project.inria.fr/aerialimagelabeling/) (Maggiori et al., 2017) | 0.3 m | scenes 1-5 of each city = test, 6-7 = val, 8-36 = train | 14500 / 1000 / 2500 |
+
+Inria's official test labels are withheld, so scenes 1-5 per city serve as the test set, the usual convention. Check each dataset's terms of use before redistributing.
+
+## Quick start
+
+```bash
+pip install -r requirements.txt
+bash scripts/download.sh data mass               # mass | whu | inria | all
+python -m bseg.prepare --root data --dataset mass
+bash scripts/run.sh mass unet_r34 0              # train, evaluate and plot on GPU 0
+# or everything, one job after another:
+bash scripts/pipeline.sh 0 mass whu inria
+```
+
+Results go to `runs/<dataset>_<arch>/`: `best.pt` / `last.pt`, `log.jsonl`, `eval_test_*.json`, `scene_iou_test.json` and figures. Add `--tta` to `bseg.evaluate` for 8-fold flip/rotation test-time augmentation.
+
+## Method
+
+- **Models**: `unet_r34`, a U-Net with an ImageNet ResNet-34 encoder ([smp](https://github.com/qubvel-org/segmentation_models.pytorch)), and `unet`, the original U-Net (Ronneberger et al., 2015) with BatchNorm, trained from scratch.
+- **Training**: BCE + Dice loss, AdamW (lr 3e-4, wd 1e-4), one-cycle cosine schedule, batch 16, bf16, random flips and 90° rotations. 150 / 50 / 40 epochs for mass / whu / inria. The checkpoint with the best validation IoU is used for testing.
+- **Evaluation**: IoU, F1, precision, recall and overall accuracy of the building class, computed from confusion counts pooled over all test pixels, threshold 0.5. Large scenes are cut into non-overlapping tiles. Edge padding is ignored, so pooled tile metrics equal full-scene metrics.
+
+## Results (test set, %, no TTA)
+
+| Dataset | Model | IoU | F1 | Precision | Recall |
+|---|---|---|---|---|---|
+| Massachusetts | U-Net (ResNet-34) | 72.09 | 83.78 | 83.97 | 83.60 |
+| Massachusetts | U-Net | running | | | |
+| WHU aerial | U-Net (ResNet-34) | running | | | |
+| WHU aerial | U-Net | running | | | |
+| Inria | U-Net (ResNet-34) | running | | | |
+| Inria | U-Net | running | | | |
+
+## Layout
+
+```
+bseg/prepare.py      raw data -> tiles/<dataset>/<split>/{img,mask}/*.png (mask 0/1, 255 = padding)
+bseg/data.py         tile dataset and augmentation
+bseg/models.py       U-Net variants
+bseg/engine.py       loss, inference (optional TTA), evaluation loop
+bseg/metrics.py      IoU / F1 / precision / recall / OA
+bseg/train.py        training
+bseg/evaluate.py     test metrics (per city for Inria) and error-map tiles
+bseg/plot_scenes.py  stitched full-scene figures
+scripts/             download, single run, full pipeline
+tests/               unit tests (python -m pytest -q tests)
+```

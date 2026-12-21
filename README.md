@@ -46,14 +46,22 @@ Results go to `runs/<dataset>_<arch>/`: `best.pt` / `last.pt`, `log.jsonl`, `eva
 | Dataset | Model | IoU | F1 | Precision | Recall |
 |---|---|---|---|---|---|
 | Massachusetts | U-Net (ResNet-34) | 72.09 | 83.78 | 83.97 | 83.60 |
-| Massachusetts | U-Net | 73.30 | 84.60 | 84.83 | 84.36 |
-| Massachusetts | U-Net, no downsampling (dilated) | running | | | |
+| Massachusetts | U-Net | **73.30** | **84.60** | **84.83** | 84.36 |
+| Massachusetts | U-Net, no downsampling (dilated) | 72.43 | 84.01 | 83.14 | **84.90** |
 | Massachusetts | U-Net, no downsampling, no dilation | running | | | |
-| WHU aerial | U-Net (ResNet-34) | running | | | |
-| WHU aerial | U-Net | running | | | |
-| WHU aerial | U-Net, no downsampling (dilated) | running | | | |
-| Inria | U-Net (ResNet-34) | running | | | |
+| WHU aerial | U-Net (ResNet-34) | 89.18 | 94.28 | 94.39 | 94.18 |
+| WHU aerial | U-Net | **89.74** | **94.59** | **94.81** | **94.38** |
+| WHU aerial | U-Net, no downsampling (dilated) | queued | | | |
+| Inria | U-Net (ResNet-34) | 78.20 | 87.77 | 87.89 | 87.64 |
 | Inria | U-Net | running | | | |
+
+Inria per city (IoU, %):
+
+| Model | Austin | Chicago | Kitsap | Tyrol-w | Vienna |
+|---|---|---|---|---|---|
+| U-Net (ResNet-34) | 80.72 | 71.82 | 69.34 | 80.05 | 82.50 |
+
+The from-scratch U-Net beats the ImageNet ResNet-34 U-Net on both Massachusetts and WHU. Removing all downsampling but keeping the receptive field via dilation (`unet_nods`, 0.8 M parameters, about 40x fewer than `unet`) loses only 0.9 IoU on Massachusetts.
 
 ## Correct and wrong regions
 
@@ -61,6 +69,18 @@ Results go to `runs/<dataset>_<arch>/`: `best.pt` / `last.pt`, `log.jsonl`, `eva
 
 ![Massachusetts correct and wrong regions](docs/mass_cases.jpg)
 *Massachusetts test set, U-Net (ResNet-34), 256 x 256 px (256 m) windows. Large flat roofs are near perfect. Errors concentrate in the dense downtown, where tall buildings cast long shadows and lean away from their footprints, and on a dark-roofed pier warehouse.*
+
+<details><summary>WHU aerial</summary>
+
+![WHU correct and wrong regions](docs/whu_cases.jpg)
+*WHU test set, U-Net (ResNet-34), 384 x 384 px (115 m) windows. False positives come mostly from farmland whose crop rows look like roof texture. False negatives include a glass greenhouse and the inner part of a very large mall roof.*
+</details>
+
+<details><summary>Inria</summary>
+
+![Inria correct and wrong regions](docs/inria_cases.jpg)
+*Inria test scenes, U-Net (ResNet-34), 384 x 384 px (115 m) windows. False positives are industrial structures (conveyors, plant frames), courtyards and unlabelled carports in Chicago. The worst false-negative window in Kitsap is a label/image mismatch: the labels contain a row of houses, but the image shows a freshly graded subdivision with no buildings yet. The same mismatch makes kitsap4 the worst test scene (IoU 32.7).*
+</details>
 
 ## Layout
 

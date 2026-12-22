@@ -16,7 +16,7 @@ from torch.utils.data import DataLoader
 
 from bseg.data import TileDataset, worker_init
 from bseg.engine import bce_dice_loss, evaluate
-from bseg.models import ARCHS, build_model
+from bseg.models import ARCHS, TRANSFORMER_ARCHS, build_model
 
 # Epoch budgets give each dataset roughly 12k-40k iterations at batch 16.
 DEFAULT_EPOCHS = {"whu": 50, "mass": 150, "inria": 40}
@@ -34,7 +34,8 @@ def parse():
     ap.add_argument("--val-every", type=int)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--lr", type=float, default=3e-4)
-    ap.add_argument("--wd", type=float, default=1e-4)
+    ap.add_argument("--wd", type=float, help="default 1e-4, 1e-2 for transformers")
+    ap.add_argument("--enc-lr-mult", type=float, help="encoder lr factor; default 1, 0.1 for transformers")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--seed", type=int, default=42)
@@ -43,6 +44,9 @@ def parse():
     a = ap.parse_args()
     a.epochs = a.epochs or DEFAULT_EPOCHS[a.dataset]
     a.val_every = a.val_every or DEFAULT_VAL_EVERY[a.dataset]
+    tf = a.arch in TRANSFORMER_ARCHS  # usual fine-tuning recipe: AdamW wd 0.01, encoder at 0.1x lr
+    a.wd = a.wd if a.wd is not None else (1e-2 if tf else 1e-4)
+    a.enc_lr_mult = a.enc_lr_mult if a.enc_lr_mult is not None else (0.1 if tf else 1.0)
     return a
 
 
@@ -69,9 +73,13 @@ def main():
     print(f"{name}: train {len(tr)} tiles, val {len(va)} tiles, {a.epochs} epochs", flush=True)
 
     model = build_model(a.arch).to(device).to(memory_format=torch.channels_last)
-    opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
+    enc = set(map(id, model.encoder.parameters())) if a.enc_lr_mult != 1.0 else set()
+    groups = [{"params": [p for p in model.parameters() if id(p) not in enc], "lr": a.lr}]
+    if enc:
+        groups.append({"params": list(model.encoder.parameters()), "lr": a.lr * a.enc_lr_mult})
+    opt = torch.optim.AdamW(groups, weight_decay=a.wd)
     total = a.epochs * len(tr_dl)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=total, pct_start=0.05,
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[g["lr"] for g in groups], total_steps=total, pct_start=0.05,
                                                 anneal_strategy="cos", div_factor=10, final_div_factor=100)
 
     best, it, log = -1.0, 0, open(run / "log.jsonl", "a")

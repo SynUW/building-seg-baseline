@@ -128,7 +128,7 @@ def main():
     cfg = json.loads((run / "config.json").read_text())
     ck = torch.load(run / a.ckpt, map_location="cpu", weights_only=False)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = build_model(ck["arch"]); model.load_state_dict(ck["model"]); model = model.to(device).eval()
+    model = build_model(ck["arch"], pretrained=False); model.load_state_dict(ck["model"]); model = model.to(device).eval()
 
     ds = TileDataset(Path(a.data) / "tiles", cfg["dataset"], a.split)
     dl = DataLoader(ds, 8, shuffle=False, num_workers=4)

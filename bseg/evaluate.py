@@ -57,7 +57,7 @@ def main():
     cfg = json.loads((run / "config.json").read_text())
     ck = torch.load(run / a.ckpt, map_location="cpu", weights_only=False)
     device = torch.device("cuda")
-    model = build_model(ck["arch"])
+    model = build_model(ck["arch"], pretrained=False)
     model.load_state_dict(ck["model"])
     model = model.to(device).to(memory_format=torch.channels_last)
 

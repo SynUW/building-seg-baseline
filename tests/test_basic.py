@@ -1,3 +1,4 @@
+import pytest
 import numpy as np
 import torch
 
@@ -80,3 +81,13 @@ def test_unet_state_dict_keys_unchanged():
     # checkpoints of the original unet must still load
     keys = set(UNet().state_dict())
     assert {"downs.0.0.weight", "ups.0.weight", "dec.3.3.weight", "head.weight"} <= keys
+
+
+def test_transformer_models_shape():
+    pytest.importorskip("segmentation_models_pytorch")
+    from bseg.models import TRANSFORMER_ARCHS, build_model
+    for arch in TRANSFORMER_ARCHS:
+        m = build_model(arch, pretrained=False).eval()
+        with torch.no_grad():
+            assert m(torch.zeros(1, 3, 512, 512)).shape == (1, 1, 512, 512), arch
+        assert len(list(m.encoder.parameters())) > 0

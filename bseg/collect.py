@@ -8,7 +8,8 @@ from pathlib import Path
 
 DATASETS = {"mass": "Massachusetts", "whu": "WHU aerial", "inria": "Inria"}
 ARCHS = {"unet_r34": "U-Net (ResNet-34)", "unet": "U-Net", "unet_nods": "U-Net, no downsampling (dilated)",
-         "unet_flat": "U-Net, no downsampling, no dilation"}
+         "unet_flat": "U-Net, no downsampling, no dilation", "segformer_b2": "SegFormer (MiT-B2)",
+         "upernet_swin_t": "UPerNet (Swin-T)", "dpt_dinov2_b": "DPT (DINOv2 ViT-B/14)"}
 
 
 def main():

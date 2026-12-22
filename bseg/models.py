@@ -9,6 +9,13 @@ unet_flat  no downsampling and no dilation: full resolution, receptive field 37 
            the context gained by downsampling is worth.
 unet_r34   U-Net decoder on an ImageNet-pretrained ResNet-34 encoder
            (segmentation_models_pytorch), the usual strong baseline in building extraction.
+
+Transformer models (segmentation_models_pytorch with timm encoders, all pretrained):
+segformer_b2    SegFormer (Xie et al., 2021): MiT-B2 encoder, all-MLP decoder.
+upernet_swin_t  UPerNet (Xiao et al., 2018) on a Swin-T encoder (Liu et al., 2021).
+dpt_dinov2_b    DPT decoder (Ranftl et al., 2021) on a DINOv2 ViT-B with registers
+                (Oquab et al., 2024; Darcet et al., 2024), self-supervised on LVD-142M. Patch
+                embedding resampled from 14 to 16 px, so a 512 tile gives 32 x 32 tokens.
 """
 import torch
 import torch.nn as nn
@@ -50,10 +57,14 @@ class UNet(nn.Module):
         return self.head(x)
 
 
-ARCHS = ["unet_r34", "unet", "unet_nods", "unet_flat"]
+CNN_ARCHS = ["unet_r34", "unet", "unet_nods", "unet_flat"]
+TRANSFORMER_ARCHS = ["segformer_b2", "upernet_swin_t", "dpt_dinov2_b"]
+ARCHS = CNN_ARCHS + TRANSFORMER_ARCHS
 
 
-def build_model(arch):
+def build_model(arch, pretrained=True):
+    """pretrained=False skips the weight download when a checkpoint is loaded right after."""
+    w = "imagenet" if pretrained else None
     if arch == "unet":
         return UNet()
     if arch == "unet_nods":
@@ -62,5 +73,15 @@ def build_model(arch):
         return UNet(downsample=False, dilate=False)
     if arch == "unet_r34":
         import segmentation_models_pytorch as smp
-        return smp.Unet("resnet34", encoder_weights="imagenet", in_channels=3, classes=1)
+        return smp.Unet("resnet34", encoder_weights=w, in_channels=3, classes=1)
+    if arch in TRANSFORMER_ARCHS:
+        import segmentation_models_pytorch as smp
+        if arch == "segformer_b2":
+            return smp.Segformer("mit_b2", encoder_weights=w, classes=1)
+        if arch == "upernet_swin_t":
+            return smp.UPerNet("tu-swin_tiny_patch4_window7_224", encoder_weights=w, classes=1, img_size=512)
+        if arch == "dpt_dinov2_b":
+            # smp's DPT needs 16 px patches; timm resamples the 14 px patch embedding on load (FlexiViT)
+            return smp.DPT("tu-vit_base_patch14_reg4_dinov2.lvd142m", encoder_weights=w, classes=1,
+                           patch_size=16, img_size=512)
     raise ValueError(f"unknown arch {arch}")

@@ -1,4 +1,4 @@
-"""Collect test metrics of all runs into Markdown tables (for the README).
+"""Collect test metrics of all runs into Markdown tables (for the README), averaged over seeds.
 
 python -m bseg.collect --runs runs [--ckpt best]
 """
@@ -19,28 +19,31 @@ def main():
     a = ap.parse_args()
     runs = Path(a.runs)
 
-    print("| Dataset | Model | IoU | F1 | Precision | Recall | OA |")
-    print("|---|---|---|---|---|---|---|")
+    # seeds of one model: <ds>_<arch> (seed 42) and <ds>_<arch>_s<seed>
+    keys = ("iou", "f1", "precision", "recall", "oa")
+    print("| Dataset | Model | IoU per seed | IoU | F1 | Precision | Recall | OA |")
+    print("|---|---|---|---|---|---|---|---|")
     cities = {}
     for ds, dname in DATASETS.items():
         for arch, aname in ARCHS.items():
-            f = runs / f"{ds}_{arch}" / f"eval_test_{a.ckpt}.json"
-            if not f.exists():
-                print(f"| {dname} | {aname} | not run | | | | |")
+            dirs = [runs / f"{ds}_{arch}"] + sorted(runs.glob(f"{ds}_{arch}_s[0-9]*"))
+            files = [f for f in (d / f"eval_test_{a.ckpt}.json" for d in dirs) if f.exists()]
+            if not files:
+                print(f"| {dname} | {aname} | not run | | | | | |")
                 continue
-            r = json.loads(f.read_text())
-            m = r["overall"]
-            print(f"| {dname} | {aname} | " + " | ".join(f"{m[k]*100:.2f}" for k in
-                                                          ("iou", "f1", "precision", "recall", "oa")) + " |")
-            if "groups" in r:
-                cities[aname] = r["groups"]
+            res = [json.loads(f.read_text()) for f in files]
+            mean = [sum(r["overall"][k] for r in res) / len(res) * 100 for k in keys]
+            seeds = " / ".join(f"{r['overall']['iou']*100:.2f}" for r in res)
+            print(f"| {dname} | {aname} | {seeds} | " + " | ".join(f"{v:.2f}" for v in mean) + " |")
+            if "groups" in res[0]:
+                cities[aname] = {n: sum(r["groups"][n]["iou"] for r in res) / len(res) for n in res[0]["groups"]}
     if cities:
         names = sorted(next(iter(cities.values())))
-        print("\nInria test IoU per city (%)\n")
+        print("\nInria test IoU per city (%, mean over seeds)\n")
         print("| Model | " + " | ".join(n.capitalize() for n in names) + " |")
         print("|---|" + "---|" * len(names))
         for aname, g in cities.items():
-            print(f"| {aname} | " + " | ".join(f"{g[n]['iou']*100:.2f}" for n in names) + " |")
+            print(f"| {aname} | " + " | ".join(f"{g[n]*100:.2f}" for n in names) + " |")
 
 
 if __name__ == "__main__":

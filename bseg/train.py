@@ -44,9 +44,9 @@ def parse():
     a = ap.parse_args()
     a.epochs = a.epochs or DEFAULT_EPOCHS[a.dataset]
     a.val_every = a.val_every or DEFAULT_VAL_EVERY[a.dataset]
-    tf = a.arch in TRANSFORMER_ARCHS  # usual fine-tuning recipe: AdamW wd 0.01, encoder at 0.1x lr
-    a.wd = a.wd if a.wd is not None else (1e-2 if tf else 1e-4)
-    a.enc_lr_mult = a.enc_lr_mult if a.enc_lr_mult is not None else (0.1 if tf else 1.0)
+    ft = a.arch in TRANSFORMER_ARCHS  # transformers: AdamW wd 0.01, encoder at 0.1x lr
+    a.wd = a.wd if a.wd is not None else (1e-2 if ft else 1e-4)
+    a.enc_lr_mult = a.enc_lr_mult if a.enc_lr_mult is not None else (0.1 if ft else 1.0)
     return a
 
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Run a list of jobs one after another on one GPU. Each job is <dataset>:<arch>.
+# Run a list of jobs one after another on one GPU. Each job is <dataset>:<arch>[:<seed>];
+# a seed is passed to training and the run is named <dataset>_<arch>_s<seed>.
 # Tiles are prepared on first use; a lock lets several queues (one per GPU) share datasets.
 # Usage: bash scripts/queue.sh <gpu> whu:unet_r34 inria:unet_r34
 set -euo pipefail
@@ -25,12 +26,13 @@ ensure_tiles() {
 }
 
 for JOB in "$@"; do
-  DS=${JOB%%:*}; ARCH=${JOB##*:}
-  [ -f "$RUNS/${DS}_${ARCH}/eval_test_last.json" ] && { echo "skip $JOB (done)"; continue; }
+  IFS=: read -r DS ARCH SEED <<< "$JOB"
+  NAME=${DS}_${ARCH}${SEED:+_s$SEED}
+  [ -f "$RUNS/$NAME/eval_test_last.json" ] && { echo "skip $JOB (done)"; continue; }
   ensure_tiles "$DS" || { echo "skip $JOB (tile preparation failed)"; continue; }
-  echo "--- GPU$GPU $DS $ARCH $(date)"
-  bash scripts/run.sh "$DS" "$ARCH" "$GPU" > "$LOGS/${DS}_${ARCH}.log" 2>&1 \
-    || echo "FAILED $JOB, see $LOGS/${DS}_${ARCH}.log"
-  grep -E "^(mass|whu|inria) test" "$LOGS/${DS}_${ARCH}.log" || true
+  echo "--- GPU$GPU $NAME $(date)"
+  TAG=${SEED:+s$SEED} bash scripts/run.sh "$DS" "$ARCH" "$GPU" ${SEED:+--seed $SEED} > "$LOGS/$NAME.log" 2>&1 \
+    || echo "FAILED $JOB, see $LOGS/$NAME.log"
+  grep -E "^(mass|whu|inria) test" "$LOGS/$NAME.log" || true
 done
 echo "=== GPU$GPU queue done $(date)"
